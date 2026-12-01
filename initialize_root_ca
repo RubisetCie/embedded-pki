@@ -156,8 +156,8 @@ if [[ -f "$dest_dir/data/$ca_cert" ]]; then
 	# Erase the current CA in order to initialize it
 	echo 'Erasing current state...' >$fd
 
-	rm $verb -rf "$dest_dir/data" "$dest_dir/subca" >$fd
-	mkdir $verb -m0775 "$dest_dir/data" >$fd
+	rm $verb -rf -- "$dest_dir/data" "$dest_dir/subca" >$fd
+	mkdir $verb -m0775 -- "$dest_dir/data" >$fd
 
 	. "$template_dir/scripts/.internal/body_init_data" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data" 1>&2; exit 3; }
 fi

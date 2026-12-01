@@ -44,7 +44,7 @@ readonly dest_dir="$script_dir/$1"
 set -e
 
 echo 'Creating directories...' >$fd
-mkdir $verb -m0775 "$dest_dir" "$dest_dir/data" "$dest_dir/configs" "$dest_dir/scripts" "$dest_dir/scripts/.internal" >$fd
+mkdir $verb -m0775 -- "$dest_dir" "$dest_dir/data" "$dest_dir/configs" "$dest_dir/scripts" "$dest_dir/scripts/.internal" >$fd
 
 readonly template_dir="$script_dir/.template"
 
@@ -60,7 +60,7 @@ readonly crlnumber='crlnumber'
 . "$template_dir/scripts/.internal/body_init_data" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data" 1>&2; exit 3; }
 
 echo 'Linking individual scripts...' >$fd
-find "$template_dir/scripts" -print0 |
+find "$template_dir/scripts" \( -type f -o -type l \) -print0 |
 	while IFS= read -rd '' l; do
 		dest="${l/\/.template\//\/$1\/}"; rel=$(realpath -s --relative-to="${dest%/*}" "$l"); ln -s $verb "$rel" "$dest" >$fd
 	done

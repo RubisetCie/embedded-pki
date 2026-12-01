@@ -1,0 +1,69 @@
+#!/bin/bash
+
+usage() {
+	printf "Usage: $0 [options] <snapshot name>
+
+Save a snapshot of the current state of the CA.
+
+Options:
+  --bz2            : Compress the archive using BZIP2 algorithm (default is GZIP).
+  --zstd           : Compress the archive using ZSTD algorithm (default is GZIP).
+  --lzma           : Compress the archive using LZMA algorithm (default is GZIP).
+  --no-compression : Disable any form of compression on the snapshot archive.
+  -v|--verbose     : Turn on commands verbosity.
+  -q|--quiet       : Suppress all messages.
+" 1>&2
+	exit 2
+}
+
+# Read options
+opts=$(getopt -ao hvq -l help,bz2,bzip2,zstd,lzma,verbose,quiet -- "$@")
+[[ $? -eq 0 ]] || usage
+eval set --$opts
+
+verb=''
+arg='--gzip'
+fd=/dev/stdout
+
+# Check presence of TAR
+command -v tar &>/dev/null
+readonly tar=$?
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--bzip2|--bz2) arg='--bzip2'; shift ;;
+		--zstd) arg='--zstd'; shift ;;
+		--lzma) arg='--lzma'; shift ;;
+		--no-compression) arg=''; shift ;;
+		-v|--verbose) verb='-v'; shift ;;
+		-q|--quiet) fd=/dev/null; shift ;;
+		-h|--help) usage ;;
+		--) shift; break ;;
+		*) echo "Unknown option: $1" 1>&2; usage ;;
+	esac
+done
+
+# Check positional arguments
+[[ $# -ge 1 ]] || usage
+[[ "$1" != */* ]] || { echo 'Please enter a name, not a path!' 1>&2; usage; }
+[[ $tar -eq 0 ]] || { echo 'Tar command was not found!' 1>&2; usage; }
+
+readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
+
+set -e
+
+atexit() { popd &>/dev/null; }
+pushd "$script_dir/.." &>/dev/null
+trap atexit EXIT
+
+# Creating the directory
+mkdir $verb -m0775 snapshots >$fd 2>/dev/null || true
+
+# Check if snapshot of the same name already exists
+readonly save="snapshots/$1"
+[[ ! -f "$save" ]] || { echo "The snapshot $1 already exists!" 1>&2; exit 2; }
+
+echo 'Saving the data directory...' >$fd
+tar $verb -H gnu $arg --no-auto-compress --no-seek -cf "$save" -- data >$fd
+
+echo 'Success!' >$fd

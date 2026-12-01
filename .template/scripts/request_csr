@@ -103,7 +103,7 @@ while [[ $# -gt 0 ]]; do
 		-q|--quiet) fd=/dev/null; shift ;;
 		-l|--list) list ;;
 		-h|--help) usage ;;
-		--) shift; break ;;
+		--) break ;;
 		*) echo "Unknown option: $1" 1>&2; usage ;;
 	esac
 done

@@ -51,6 +51,4 @@ if [[ $yes -eq 0 ]]; then
 fi
 
 echo 'Removing directories...' >$fd
-rm $verb -rf "$dest_dir" >$fd && echo 'Success!' >$fd
-
-echo 'Done!' >$fd
+rm $verb -rf -- "$dest_dir" >$fd && echo 'Done!' >$fd
