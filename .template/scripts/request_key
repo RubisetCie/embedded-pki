@@ -96,9 +96,6 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-# Check positional arguments
-[[ $# -ge 1 ]] || usage
-[[ "$1" != */* ]] || { echo 'Please enter a name, not a path!' 1>&2; usage; }
 [[ $openssl -eq 0 ]] || { echo 'OpenSSL command was not found!' 1>&2; usage; }
 
 # Check if the config exists
@@ -116,7 +113,7 @@ atexit() {
 pushd "$script_dir/../data" &>/dev/null
 trap atexit EXIT
 
-if [[ -n "$ciph" ]]; then
+if [[ -n "$ciph" && $fmt = PEM ]]; then
 	[[ -n "$pass" ]] || pass=$(cnf_get_single_value input_password '' "../configs/$cnf")
 	[[ -z "$pass" ]] || { args+=('-pass' "pass:$pass"); pd+=('-passin' "pass:$pass"); }
 fi

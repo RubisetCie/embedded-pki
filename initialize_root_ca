@@ -177,7 +177,7 @@ echo 'Creating directories...' >$fd
 mkdir $verb -pm0775 "$newcerts" "${private_key%/*}" "${ca_cert%/*}" >$fd 2>/dev/null || true
 mkdir $verb -m0775  >$fd 2>/dev/null || true
 
-if [[ -n "$ciph" ]]; then
+if [[ -n "$ciph" && $fmt = PEM ]]; then
 	[[ -n "$pass" ]] || pass=$(cnf_get_single_value input_password '' "../configs/$cnf")
 	[[ -z "$pass" ]] || { genpkey_args+=('-pass' "pass:$pass"); subj+=('-passin' "pass:$pass"); }
 fi

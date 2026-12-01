@@ -11,7 +11,7 @@ Options:
   -f|--format <format>: Format of the certificate request (PEM or DER; default is PEM).
   -e|--req-type  <ext>: Set the type of certificate request, in the form of config section (e.g: v3_req_user).
   -c|--config   <conf>: Pick a specific OpenSSL config file (relative to ./configs; default is openssl.cnf).
-  -p|--password <pass>: Override the password of the provided private key.
+  -p|--password <pass>: Pre-enter the password of the provided private key.
   -o|--output   <file>: Output filename of the certificate request.
   -l|--list           : List the supported key types, ciphers and elliptic curves.
   -y|--yes            : Proceed without asking anything for confirmation.
@@ -56,7 +56,7 @@ list() {
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
-		-s|--subject) args+=('-args' "$2"); shift 2 ;;
+		-s|--subject) args+=('-subj' "$2"); shift 2 ;;
 		-f|--format)
 			fmt="${2^^}"
 			if [[ "$fmt" == P* ]]; then fmt='PEM'
@@ -76,9 +76,6 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-# Check positional arguments
-[[ $# -ge 1 ]] || usage
-[[ "$1" != */* ]] || { echo 'Please enter a name, not a path!' 1>&2; usage; }
 [[ $openssl -eq 0 ]] || { echo 'OpenSSL command was not found!' 1>&2; usage; }
 
 # Check if the config exists
@@ -88,18 +85,18 @@ readonly config_file="$script_dir/../configs/$cnf"
 # Check the input private key
 key_file=''
 readonly temp_key=$(mktemp -u)
-if [[ $# -ge 2 ]]; then
-	if [[ -f "$2" ]]; then
-		key_file=$(realpath -m "$2")
+if [[ $# -ge 1 ]]; then
+	if [[ -f "$1" ]]; then
+		key_file=$(realpath -m "$1")
 	else
-		echo "$2">"$temp_key"
+		echo "$1">"$temp_key"
 		key_file="$temp_key"
 	fi
 elif read -t 0; then
 	cat - >"$temp_key"
 	[[ ! -s "$temp_key" ]] || key_file="$temp_key"
 fi
-[[ -n "$key_file" ]] || { echo "Please provide a CSR as argument or standard input!" 1>&2; usage; }
+[[ -n "$key_file" ]] || { echo "Please provide a private key as argument or standard input!" 1>&2; usage; }
 
 # Apply the PEM header & footer to the temp file if created
 if [[ -f "$temp_key" ]]; then
@@ -125,7 +122,7 @@ trap atexit EXIT
 [[ -z "$pass" ]] || args+=('-passin' "pass:$pass")
 
 echo 'Creating certificate request...' >$fd
-openssl req $ssl_verb -new -key "$temp_key" -out "$temp" -outform "$fmt" "${args[@]}" $ssl_ext -utf8 $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
+openssl req $ssl_verb -new -key "$key_file" -out "$temp" -outform "$fmt" "${args[@]}" $ssl_ext -utf8 $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
 
 # Copy the file to the output destination
 [[ -z "$out" ]] || cp $verb "$temp" "$out"

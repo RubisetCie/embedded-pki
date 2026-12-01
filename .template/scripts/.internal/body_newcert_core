@@ -1,4 +1,4 @@
-if [[ -n "$ciph" ]]; then
+if [[ -n "$ciph" && $fmt = PEM ]]; then
 	[[ -n "$pass" ]] || pass=$(cnf_get_single_value input_password '' "../configs/$cnf")
 	[[ -z "$pass" ]] || { genpkey_args+=('-pass' "pass:$pass"); pd_args+=('-passin' "pass:$pass"); }
 fi
