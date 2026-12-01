@@ -7,7 +7,7 @@ Initialize a root CA, creating the root X.509 certificate and private key.
 
 Options:
   -s|--subject  <subj>: Set the subject distinguished name, overriding the config (e.g: /type=value/...).
-  -f|--format <format>: Format of the private key file (PEM or DER; default is DER).
+  -f|--format <format>: Format of the private key file (PEM or DER; default is PEM).
   -t|--key-type <type>: Algorithm of private key to generate (RSA, EC, etc; default is RSA).
   -k|--keep-csr       : Keep the certificate request alongside the certificate.
   -e|--req-type  <ext>: Set the type of certificate request, in the form of config section (e.g: v3_req_ca).
@@ -44,10 +44,9 @@ verb=''
 ciph=''
 cnf='openssl.cnf'
 alg='RSA'
-fmt='DER'
+fmt='PEM'
 fd=/dev/stdout
 keep=0
-yes=0
 
 # OpenSSL arguments
 ssl_reqext=''
@@ -56,6 +55,7 @@ ssl_verb=''
 ssl_batch=''
 declare -a subj
 declare -a genpkey_args
+declare -a pd_args
 declare -a ca_args
 
 # Check presence of OpenSSL
@@ -65,8 +65,8 @@ readonly openssl=$?
 # Include common modules
 readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 readonly template_dir="$script_dir/.template"
-. "$template_dir/scripts/.internal/mod_config.sh" || { echo "Module not found: $template_dir/scripts/.internal/mod_config.sh" 1>&2; exit 3; }
-. "$template_dir/scripts/.internal/mod_list.sh" || { echo "Module not found: $template_dir/scripts/.internal/mod_list.sh" 1>&2; exit 3; }
+. "$template_dir/scripts/.internal/mod_config" || { echo "Module not found: $template_dir/scripts/.internal/mod_config" 1>&2; exit 3; }
+. "$template_dir/scripts/.internal/mod_list" || { echo "Module not found: $template_dir/scripts/.internal/mod_list" 1>&2; exit 3; }
 
 list() {
 	[[ $openssl -ne 0 ]] && usage
@@ -109,7 +109,7 @@ while [[ $# -gt 0 ]]; do
 		-c|--config) cnf="$2"; shift 2 ;;
 		--cipher) ciph="-${2,,}"; shift 2 ;;
 		-k|--keep-csr) keep=1; shift ;;
-		-y|--yes) yes=1; shift ;;
+		-y|--yes) ssl_batch='-batch'; shift ;;
 		-v|--verbose) verb='-v'; ssl_verb='-verbose'; shift ;;
 		-q|--quiet) fd=/dev/null; shift ;;
 		-l|--list) list ;;
@@ -134,8 +134,6 @@ readonly config_file="$dest_dir/configs/$cnf"
 # Check if root CA contains the config
 [[ -f "$config_file" ]] || { echo "The root CA $1 does not contains a $cnf config!" 1>&2; exit 2; }
 
-[[ $yes -eq 0 ]] || ssl_batch='-batch'
-
 set -e
 
 # Extracting the path of the private key from the config
@@ -147,7 +145,7 @@ readonly serial=$(cnf_get_single_value serial 'serial' "$config_file")
 
 # Check if root CA is not already initialized
 if [[ -f "$dest_dir/data/$ca_cert" ]]; then
-	if [[ $yes -eq 0 ]]; then
+	if [[ -z $ssl_batch ]]; then
 		echo "The root CA $1 seems already initialized!"
 		read -rp 'Do you want to erase it and proceed? [y/n]:'</dev/tty; echo
 		[[ $REPLY =~ ^[Yy]$ ]] || exit 2
@@ -161,7 +159,7 @@ if [[ -f "$dest_dir/data/$ca_cert" ]]; then
 	rm $verb -rf "$dest_dir/data" "$dest_dir/subca" >$fd
 	mkdir $verb -m0775 "$dest_dir/data" >$fd
 
-	. "$template_dir/scripts/.internal/body_init_data.sh" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data.sh" 1>&2; exit 3; }
+	. "$template_dir/scripts/.internal/body_init_data" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data" 1>&2; exit 3; }
 fi
 
 # Move to the data directory
@@ -181,7 +179,7 @@ mkdir $verb -m0775  >$fd 2>/dev/null || true
 
 if [[ -n "$ciph" ]]; then
 	[[ -n "$pass" ]] || pass=$(cnf_get_single_value input_password '' "../configs/$cnf")
-	[[ -z "$pass" ]] || genpkey_args+=('-pass' "pass:$pass")
+	[[ -z "$pass" ]] || { genpkey_args+=('-pass' "pass:$pass"); subj+=('-passin' "pass:$pass"); }
 fi
 
 echo 'Generating the private key...' >$fd

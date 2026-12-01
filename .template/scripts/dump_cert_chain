@@ -14,7 +14,7 @@ Options:
 
 # Include body
 readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
-. "$script_dir/.internal/body_print.sh" || { echo "Body not found: $script_dir/.internal/body_print.sh" 1>&2; exit 3; }
+. "$script_dir/.internal/body_print" || { echo "Body not found: $script_dir/.internal/body_print" 1>&2; exit 3; }
 
 openssl x509 -in "$cert"
 

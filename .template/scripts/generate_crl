@@ -6,11 +6,12 @@ usage() {
 Generate a revocation list from all the revoked certificates.
 
 Options:
-  -f|--format <format>: Format of the CRL file (PEM or DER; default is DER).
+  -f|--format <format>: Format of the CRL file (PEM or DER; default is PEM).
   -c|--config   <conf>: Pick a specific OpenSSL config file (relative to ./configs; default is openssl.cnf).
   -d|--days     <days>: Override the number of days before the next CRL is due.
      --directory <dir>: Override the CRL directory from the one in the config.
   -e|--ext-type  <ext>: Set the CRL extensions to include, in the form of config section (e.g: v2_crl_ext).
+     --ca-pass  <pass>: Pre-enter the root CA private key password (would be prompted for otherwise).
      --compr-key <tim>: Define the reason as the key was comprimised (time format: YYYYMMDDHHMMSSZ).
      --compr-ca  <tim>: Define the reason as the CA was comprimised (time format: YYYYMMDDHHMMSSZ).
      --affiliation    : Define the reason as the affiliation was changed.
@@ -23,14 +24,14 @@ Options:
 }
 
 # Read options
-opts=$(getopt -ao hf:c:d:e:vq -l help,format:,config:,ext-type:,days:,directory:,compr-key:,compr-ca:,affiliation,superseded,cessation,verbose,quiet -- "$@")
+opts=$(getopt -ao hf:c:d:e:vq -l help,format:,config:,ext-type:,ca-pass:,days:,directory:,compr-key:,compr-ca:,affiliation,superseded,cessation,verbose,quiet -- "$@")
 [[ $? -eq 0 ]] || usage
 eval set --$opts
 
 dir=''
 verb=''
 cnf='openssl.cnf'
-fmt='DER'
+fmt='PEM'
 fd=/dev/stdout
 
 # OpenSSL arguments
@@ -56,6 +57,7 @@ while [[ $# -gt 0 ]]; do
 			[[ "$2" != */* ]] || { echo 'Please enter a name, not a path after --directory!' 1>&2; usage; }
 			dir="$2"; shift 2 ;;
 		-c|--config) cnf="$2"; shift 2 ;;
+		--ca-pass) args+=('-passin' "pass:$2"); shift 2 ;;
 		--compr-key)
 			ssl_reason='-crl_reason keyCompromise'
 			args+=('-crl_compromise' "$2")
@@ -79,7 +81,7 @@ done
 
 # Include common modules
 readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
-. "$script_dir/.internal/mod_config.sh" || { echo "Module not found: $script_dir/.internal/mod_config.sh" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_config" || { echo "Module not found: $script_dir/.internal/mod_config" 1>&2; exit 3; }
 
 # Check if the config exists
 readonly config_file="$script_dir/../configs/$cnf"
@@ -104,7 +106,7 @@ trap atexit EXIT
 read -r crl_num < "$crlnum_file" || crl_num='01'
 
 echo 'Creating certificate revocation list...' >$fd
-openssl ca $ssl_verb -gencrl -updatedb -out "$temp_crl" $ssl_reason ${args[@]} $ssl_ext -config "../configs/$cnf" >$fd
+openssl ca $ssl_verb -gencrl -updatedb -out "$temp_crl" $ssl_reason "${args[@]}" $ssl_ext -config "../configs/$cnf" >$fd
 
 # Creating the directory
 mkdir $verb -m0775 "$crl_dir" >$fd 2>/dev/null || true
@@ -120,5 +122,5 @@ echo 'Success!' >$fd
 
 # Print out the CRL in PEM format
 if [[ $fd = /dev/stdout ]]; then
-	echo; openssl crl -in "$temp_crl" -inform PEM >$fd
+	echo; openssl crl -in "$temp_crl" -inform PEM
 fi

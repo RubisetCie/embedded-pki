@@ -8,8 +8,9 @@ Supports both inputting CSR as a filename, as a raw PEM and as standard input.
 
 Options:
   -s|--subject  <subj>: Set the subject distinguished name, overriding the config (e.g: /type=value/...).
-  -f|--format <format>: Format of the certificate file (PEM or DER; default is DER).
+  -f|--format <format>: Format of the certificate file (PEM or DER; default is PEM).
   -a|--ca-type   <ext>: Set the type of X.509 certificate, in the form of config section (e.g: v3_cert_user).
+     --ca-pass  <pass>: Pre-enter the root CA private key password (would be prompted for otherwise).
   -c|--config   <conf>: Pick a specific OpenSSL config file (relative to ./configs; default is openssl.cnf).
   -m|--digest <digest>: Override the message digest to use for the certificate.
   -d|--days     <days>: Override the number of days to certify the certificate for.
@@ -25,23 +26,21 @@ Options:
 }
 
 # Read options
-opts=$(getopt -ao hf:c:m:d:s:a:lyvq -l help,format:,subject:,config:,digest:,directory:,ca-type:,days:,startdate:,enddate:,list,yes,verbose,quiet -- "$@")
+opts=$(getopt -ao hf:c:m:d:s:a:lyvq -l help,format:,subject:,config:,digest:,directory:,ca-type:,ca-pass:,days:,startdate:,enddate:,list,yes,verbose,quiet -- "$@")
 [[ $? -eq 0 ]] || usage
 eval set --$opts
 
 dir=''
 verb=''
 cnf='openssl.cnf'
-fmt='DER'
+fmt='PEM'
 fd=/dev/stdout
-yes=0
 
 # OpenSSL arguments
 ssl_ext=''
 ssl_verb=''
 ssl_batch=''
 declare -a args
-declare -a subj
 
 # Check presence of OpenSSL
 command -v openssl &>/dev/null
@@ -49,8 +48,8 @@ readonly openssl=$?
 
 # Include common modules
 readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
-. "$script_dir/.internal/mod_config.sh" || { echo "Module not found: $script_dir/.internal/mod_config.sh" 1>&2; exit 3; }
-. "$script_dir/.internal/mod_list.sh" || { echo "Module not found: $script_dir/.internal/mod_list.sh" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_config" || { echo "Module not found: $script_dir/.internal/mod_config" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_list" || { echo "Module not found: $script_dir/.internal/mod_list" 1>&2; exit 3; }
 
 list() {
 	[[ $openssl -ne 0 ]] && usage
@@ -60,13 +59,14 @@ list() {
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
-		-s|--subject) subj+=('-subj' "$2"); shift 2 ;;
+		-s|--subject) args+=('-subj' "$2"); shift 2 ;;
 		-f|--format)
 			fmt="${2^^}"
 			if [[ "$fmt" == P* ]]; then fmt='PEM'
 			elif [[ "$fmt" == D* ]]; then fmt='DER'; fi
 			shift 2 ;;
 		-a|--ca-type) ssl_ext="-extensions $2"; shift 2 ;;
+		--ca-pass) args+=('-passin' "pass:$2"); shift 2 ;;
 		-m|--digest) args+=('-md' "$2"); shift 2 ;;
 		-d|--days) args+=('-days' "$2"); shift 2 ;;
 		--startdate) args+=('-startdate' "$2"); shift 2 ;;
@@ -75,7 +75,7 @@ while [[ $# -gt 0 ]]; do
 			[[ "$2" != */* ]] || { echo 'Please enter a name, not a path after --directory!' 1>&2; usage; }
 			dir="$2"; shift 2 ;;
 		-c|--config) cnf="$2"; shift 2 ;;
-		-y|--yes) yes=1; shift ;;
+		-y|--yes) ssl_batch='-batch'; shift ;;
 		-v|--verbose) verb='-v'; ssl_verb='-verbose'; shift ;;
 		-q|--quiet) fd=/dev/null; shift ;;
 		-l|--list) list ;;
@@ -120,8 +120,6 @@ $csr
 	fi
 fi
 
-[[ $yes -eq 0 ]] || ssl_batch='-batch'
-
 set -e
 
 # Extracting the path of the certificates from the config
@@ -142,7 +140,7 @@ readonly cert="$certs_dir/$1"
 [[ ! -f "$cert.cer" ]] || { echo "The certificate $1 already exists in $certs_dir!" 1>&2; exit 2; }
 
 echo 'Creating signed certificate...' >$fd
-openssl ca $ssl_verb -in "$csr_file" -out "$temp_cer" "${args[@]}" "${subj[@]}" $ssl_ext -utf8 -notext $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
+openssl ca $ssl_verb -in "$csr_file" -out "$temp_cer" "${args[@]}" $ssl_ext -utf8 -notext $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
 
 # Check if the certificate was accepted
 [[ -f "$temp_cer" ]] || exit 4
@@ -157,5 +155,5 @@ echo 'Success!' >$fd
 
 # Print out the certificate in PEM format
 if [[ $fd = /dev/stdout ]]; then
-	echo; openssl x509 -in "$temp_cer" -inform PEM >$fd
+	echo; openssl x509 -in "$temp_cer" -inform PEM
 fi

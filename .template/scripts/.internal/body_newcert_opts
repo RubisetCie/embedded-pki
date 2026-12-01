@@ -1,5 +1,5 @@
 # Read options
-opts=$(getopt -ao ht:f:r:c:m:b:g:p:d:s:e:a:klyvq -l help,key-type:,format:,subject:,rand:,config:,cipher:,digest:,rsa-bits:,rsa-pubexp:,ec-curve:,hexseed:,param:,paramfile:,password:,directory:,req-type:,ca-type:,days:,startdate:,enddate:,create-pem,create-p12,create-pkcs12,keep-csr,list,yes,verbose,quiet -- "$@")
+opts=$(getopt -ao ht:f:r:c:m:b:g:p:d:s:e:a:klyvq -l help,key-type:,format:,subject:,rand:,config:,cipher:,digest:,rsa-bits:,rsa-pubexp:,ec-curve:,hexseed:,param:,paramfile:,password:,directory:,req-type:,ca-type:,ca-pass:,days:,startdate:,enddate:,create-pem,create-p12,create-pkcs12,keep-csr,list,yes,verbose,quiet -- "$@")
 [[ $? -eq 0 ]] || usage
 eval set --$opts
 
@@ -9,12 +9,11 @@ verb=''
 ciph=''
 cnf='openssl.cnf'
 alg='RSA'
-fmt='DER'
+fmt='PEM'
 fd=/dev/stdout
 genpem=0
 genp12=0
 keep=0
-yes=0
 
 # OpenSSL arguments
 ssl_reqext=''
@@ -23,6 +22,7 @@ ssl_verb=''
 ssl_batch=''
 declare -a subj
 declare -a genpkey_args
+declare -a pd_args
 declare -a ca_args
 
 # Check presence of OpenSSL
@@ -30,8 +30,8 @@ command -v openssl &>/dev/null
 readonly openssl=$?
 
 # Include common modules
-. "$script_dir/.internal/mod_config.sh" || { echo "Module not found: $script_dir/.internal/mod_config.sh" 1>&2; exit 3; }
-. "$script_dir/.internal/mod_list.sh" || { echo "Module not found: $script_dir/.internal/mod_list.sh" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_config" || { echo "Module not found: $script_dir/.internal/mod_config" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_list" || { echo "Module not found: $script_dir/.internal/mod_list" 1>&2; exit 3; }
 
 list() {
 	[[ $openssl -ne 0 ]] && usage
@@ -57,6 +57,7 @@ while [[ $# -gt 0 ]]; do
 			shift 2 ;;
 		-e|--req-type) ssl_reqext="-reqexts $2"; shift 2 ;;
 		-a|--ca-type) ssl_caext="-extensions $2"; shift 2 ;;
+		--ca-pass) ca_args+=('-passin' "pass:$2"); shift 2 ;;
 		-m|--digest) ca_args+=('-md' "$2"); shift 2 ;;
 		-b|--rsa-bits) genpkey_args+=('-pkeyopt' "rsa_keygen_bits:$2"); shift 2 ;;
 		--rsa-pubexp) genpkey_args+=('-pkeyopt' "rsa_keygen_pubexp:$2"); shift 2 ;;
@@ -79,7 +80,7 @@ while [[ $# -gt 0 ]]; do
 		--create-pem) genpem=1; shift ;;
 		--create-p12|--create-pkcs12) genp12=1; shift ;;
 		-k|--keep-csr) keep=1; shift ;;
-		-y|--yes) yes=1; shift ;;
+		-y|--yes) ssl_batch='-batch'; shift ;;
 		-v|--verbose) verb='-v'; ssl_verb='-verbose'; shift ;;
 		-q|--quiet) fd=/dev/null; shift ;;
 		-l|--list) list ;;
@@ -97,8 +98,6 @@ done
 # Check if the config exists
 readonly config_file="$script_dir/../configs/$cnf"
 [[ -f "$config_file" ]] || { echo "Config file $cnf not found!" 1>&2; exit 2; }
-
-[[ $yes -eq 0 ]] || ssl_batch='-batch'
 
 set -e
 

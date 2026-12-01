@@ -50,7 +50,7 @@ readonly dest_dir="$script_dir/$1"
 # Check if root CA is initialized
 readonly template_dir="$script_dir/.template"
 ca_cert='cacert.cer'
-. "$template_dir/scripts/.internal/mod_config.sh" && ca_cert=$(cnf_get_single_value certificate 'cacert.cer' "$dest_dir/configs/$cnf")
+. "$template_dir/scripts/.internal/mod_config" && ca_cert=$(cnf_get_single_value certificate 'cacert.cer' "$dest_dir/configs/$cnf")
 [[ -f "$dest_dir/data/$ca_cert" ]] || { echo "The root CA $1 is not initialized!" 1>&2; exit 2; }
 
 # Ask for confirmation
@@ -70,6 +70,6 @@ echo 'Erasing current state...' >$fd
 rm $verb -rf "$dest_dir/data" "$dest_dir/subca" >$fd
 mkdir $verb -m0775 "$dest_dir/data" >$fd
 
-. "$template_dir/scripts/.internal/body_init_data.sh" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data.sh" 1>&2; exit 3; }
+. "$template_dir/scripts/.internal/body_init_data" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data" 1>&2; exit 3; }
 
 echo 'Done!' >$fd

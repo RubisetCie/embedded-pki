@@ -6,16 +6,17 @@ usage() {
 Revoke an X.509 certificate from name or hexadecimal serial.
 
 Options:
-  -c|--config <conf>: Pick a specific OpenSSL config file (relative to ./configs; default is openssl.cnf).
-     --directory <d>: Set the directory in which the certificate is placed.
-  -v|--verbose      : Turn on commands verbosity.
-  -q|--quiet        : Suppress all messages.
+  -c|--config  <conf>: Pick a specific OpenSSL config file (relative to ./configs; default is openssl.cnf).
+     --ca-pass <pass>: Pre-enter the root CA private key password (would be prompted for otherwise).
+     --directory  <d>: Set the directory in which the certificate is placed.
+  -v|--verbose       : Turn on commands verbosity.
+  -q|--quiet         : Suppress all messages.
 " 1>&2
 	exit 2
 }
 
 # Read options
-opts=$(getopt -ao hc:vq -l help,config:,directory:,verbose,quiet -- "$@")
+opts=$(getopt -ao hc:vq -l help,config:,ca-pass:,directory:,verbose,quiet -- "$@")
 [[ $? -eq 0 ]] || usage
 eval set --$opts
 
@@ -24,6 +25,9 @@ verb=''
 cnf='openssl.cnf'
 fd=/dev/stdout
 
+# OpenSSL arguments
+declare -a args
+
 # Check presence of OpenSSL
 command -v openssl &>/dev/null
 readonly openssl=$?
@@ -31,6 +35,7 @@ readonly openssl=$?
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		-c|--config) cnf="$2"; shift 2 ;;
+		--ca-pass) args+=('-passin' "pass:$2"); shift 2 ;;
 		--directory)
 			[[ "$2" != */* ]] || { echo 'Please enter a name, not a path after --directory!' 1>&2; usage; }
 			dir="$2"; shift 2 ;;
@@ -49,7 +54,8 @@ done
 
 # Include common modules
 readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
-. "$script_dir/.internal/mod_config.sh" || { echo "Module not found: $script_dir/.internal/mod_config.sh" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_config" || { echo "Module not found: $script_dir/.internal/mod_config" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_cert" || { echo "Module not found: $script_dir/.internal/mod_cert" 1>&2; exit 3; }
 
 # Check if the config exists
 readonly config_file="$script_dir/../configs/$cnf"
@@ -66,11 +72,10 @@ pushd "$script_dir/../data" &>/dev/null
 trap atexit EXIT
 
 # Check if the certificate exists
-cert="$certs_dir/$1.cer"
-[[ -f "$cert" ]] || cert="$newcerts/$1.pem"
+readonly cert=$(cer_get_file "$1" "$certs_dir" "$newcerts")
 [[ -f "$cert" ]] || { echo "The certificate $1 does not exists!" 1>&2; exit 2; }
 
 echo 'Revoking the certificate...' >$fd
-openssl ca $verb -revoke "$cert" -updatedb -config "../configs/$cnf" >$fd
+openssl ca $verb -revoke "$cert" "${args[@]}" -updatedb -config "../configs/$cnf" >$fd
 
 echo 'Success!' >$fd

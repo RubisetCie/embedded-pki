@@ -28,7 +28,8 @@ done
 [[ $openssl -eq 0 ]] || { echo 'OpenSSL command was not found!' 1>&2; usage; }
 
 # Include common modules
-. "$script_dir/.internal/mod_config.sh" || { echo "Module not found: $script_dir/.internal/mod_config.sh" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_config" || { echo "Module not found: $script_dir/.internal/mod_config" 1>&2; exit 3; }
+. "$script_dir/.internal/mod_cert" || { echo "Module not found: $script_dir/.internal/mod_cert" 1>&2; exit 3; }
 
 # Check if the config exists
 readonly config_file="$script_dir/../configs/$cnf"
@@ -46,6 +47,5 @@ trap atexit EXIT
 readonly newcerts=$(cnf_get_single_value new_certs_dir 'newcerts' "$config_file")
 
 # Check if the certificate exists
-cert="$certs_dir/$1.cer"
-[[ -f "$cert" ]] || cert="$newcerts/$1.pem"
+readonly cert=$(cer_get_file "$1" "$certs_dir" "$newcerts")
 [[ -f "$cert" ]] || { echo "The certificate $1 does not exists!" 1>&2; exit 2; }

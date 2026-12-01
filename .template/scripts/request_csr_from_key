@@ -1,0 +1,136 @@
+#!/bin/bash
+
+usage() {
+	printf "Usage: $0 [options] [<private key>]
+
+Emit a certificate signing request from a provided private key.
+Supports both inputting key as a filename, as a raw PEM and as standard input.
+
+Options:
+  -s|--subject  <subj>: Set the subject distinguished name, overriding the config (e.g: /type=value/...).
+  -f|--format <format>: Format of the certificate request (PEM or DER; default is PEM).
+  -e|--req-type  <ext>: Set the type of certificate request, in the form of config section (e.g: v3_req_user).
+  -c|--config   <conf>: Pick a specific OpenSSL config file (relative to ./configs; default is openssl.cnf).
+  -p|--password <pass>: Override the password of the provided private key.
+  -o|--output   <file>: Output filename of the certificate request.
+  -l|--list           : List the supported key types, ciphers and elliptic curves.
+  -y|--yes            : Proceed without asking anything for confirmation.
+  -v|--verbose        : Turn on commands verbosity.
+  -q|--quiet          : Suppress all messages.
+" 1>&2
+	exit 2
+}
+
+# Read options
+opts=$(getopt -ao hf:c:p:o:s:e:lyvq -l help,format:,subject:,config:,password:,output:,out-csr:,req-type:,list,yes,verbose,quiet -- "$@")
+[[ $? -eq 0 ]] || usage
+eval set --$opts
+
+pass=''
+verb=''
+out=''
+cnf='openssl.cnf'
+fmt='PEM'
+fd=/dev/stdout
+
+# OpenSSL arguments
+ssl_ext=''
+ssl_verb=''
+ssl_batch=''
+declare -a args
+
+# Check presence of OpenSSL
+command -v openssl &>/dev/null
+readonly openssl=$?
+
+# Include common modules
+readonly script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
+. "$script_dir/.internal/mod_list" || { echo "Module not found: $script_dir/.internal/mod_list" 1>&2; exit 3; }
+
+list() {
+	[[ $openssl -ne 0 ]] && usage
+	list_key_algo_names
+	echo; list_cipher_names
+	exit 2
+}
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		-s|--subject) args+=('-args' "$2"); shift 2 ;;
+		-f|--format)
+			fmt="${2^^}"
+			if [[ "$fmt" == P* ]]; then fmt='PEM'
+			elif [[ "$fmt" == D* ]]; then fmt='DER'; fi
+			shift 2 ;;
+		-e|--req-type) ssl_ext="-reqexts $2"; shift 2 ;;
+		-o|--output|--out-csr) out="$(realpath -m "$2")"; shift 2 ;;
+		-p|--password) pass="$2"; shift 2 ;;
+		-c|--config) cnf="$2"; shift 2 ;;
+		-y|--yes) ssl_batch='-batch'; shift ;;
+		-v|--verbose) verb='-v'; ssl_verb='-verbose'; shift ;;
+		-q|--quiet) fd=/dev/null; shift ;;
+		-l|--list) list ;;
+		-h|--help) usage ;;
+		--) shift; break ;;
+		*) echo "Unknown option: $1" 1>&2; usage ;;
+	esac
+done
+
+# Check positional arguments
+[[ $# -ge 1 ]] || usage
+[[ "$1" != */* ]] || { echo 'Please enter a name, not a path!' 1>&2; usage; }
+[[ $openssl -eq 0 ]] || { echo 'OpenSSL command was not found!' 1>&2; usage; }
+
+# Check if the config exists
+readonly config_file="$script_dir/../configs/$cnf"
+[[ -f "$config_file" ]] || { echo "Config file $cnf not found!" 1>&2; exit 2; }
+
+# Check the input private key
+key_file=''
+readonly temp_key=$(mktemp -u)
+if [[ $# -ge 2 ]]; then
+	if [[ -f "$2" ]]; then
+		key_file=$(realpath -m "$2")
+	else
+		echo "$2">"$temp_key"
+		key_file="$temp_key"
+	fi
+elif read -t 0; then
+	cat - >"$temp_key"
+	[[ ! -s "$temp_key" ]] || key_file="$temp_key"
+fi
+[[ -n "$key_file" ]] || { echo "Please provide a CSR as argument or standard input!" 1>&2; usage; }
+
+# Apply the PEM header & footer to the temp file if created
+if [[ -f "$temp_key" ]]; then
+	if ! grep -qF -- '-----BEGIN PRIVATE KEY-----' "$temp_key"; then
+		readonly key=$(<"$temp_key")
+		printf -- "-----BEGIN PRIVATE KEY-----
+$key
+-----END PRIVATE KEY-----">"$temp_key"
+	fi
+fi
+
+set -e
+
+# Move to the data directory
+readonly temp=$(mktemp -u)
+atexit() {
+	rm -f "$temp" &>/dev/null
+	popd &>/dev/null
+}
+pushd "$script_dir/../data" &>/dev/null
+trap atexit EXIT
+
+[[ -z "$pass" ]] || args+=('-passin' "pass:$pass")
+
+echo 'Creating certificate request...' >$fd
+openssl req $ssl_verb -new -key "$temp_key" -out "$temp" -outform "$fmt" "${args[@]}" $ssl_ext -utf8 $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
+
+# Copy the file to the output destination
+[[ -z "$out" ]] || cp $verb "$temp" "$out"
+
+echo 'Success!' >$fd
+
+# Print out the CSR in PEM format
+[[ -n "$out" ]] || { echo; openssl req -in "$temp" -inform PEM; }

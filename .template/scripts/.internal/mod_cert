@@ -1,0 +1,21 @@
+# Get the filename of the certificate from name or hexadecimal serial
+# Usage: cer_get_filename <name or hex> <cert dir> <new certs dir>
+#
+cer_get_file() {
+	local c
+
+	# Check for main certs directory
+	c="$2/$1.cer"; [[ ! -f "$c" ]] || { echo "$c"; return; }
+	c="$2/$1"; [[ ! -f "$c" ]] || { echo "$c"; return; }
+
+	# Check for serial in newcerts directory
+	c="$3/${1^^}.pem"; [[ ! -f "$c" ]] || { echo "$c"; return; }
+
+	# Add leading zero to match the "two-characters" format of hex bytes
+	local n=${#1}
+	local m=$(($n%2))
+	local p=''
+	if [[ $m -gt 0 ]]; then p=$(printf '%0*d' $m 0); fi
+
+	c="$3/$p${1^^}.pem"; [[ ! -f "$c" ]] || echo "$c"
+}

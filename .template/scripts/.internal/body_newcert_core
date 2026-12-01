@@ -1,13 +1,13 @@
 if [[ -n "$ciph" ]]; then
 	[[ -n "$pass" ]] || pass=$(cnf_get_single_value input_password '' "../configs/$cnf")
-	[[ -z "$pass" ]] || genpkey_args+=('-pass' "pass:$pass")
+	[[ -z "$pass" ]] || { genpkey_args+=('-pass' "pass:$pass"); pd_args+=('-passin' "pass:$pass"); }
 fi
 
 echo 'Generating the private key...' >$fd
 openssl genpkey $ssl_verb -out "$temp_key" $ciph -algorithm "$alg" -outform "$fmt" "${genpkey_args[@]}" -config "../configs/$cnf" >$fd
 
 echo 'Creating certificate request...' >$fd
-openssl req $ssl_verb -new -key "$temp_key" -out "$temp_csr" -outform "$fmt" "${subj[@]}" $ssl_reqext -utf8 $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
+openssl req $ssl_verb -new -key "$temp_key" -out "$temp_csr" -outform "$fmt" "${pd_args[@]}" "${subj[@]}" $ssl_reqext -utf8 $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
 
 echo 'Creating signed certificate...' >$fd
 openssl ca $ssl_verb -in "$temp_csr" -out "$temp_cer" "${ca_args[@]}" "${subj[@]}" $ssl_caext -utf8 -notext $ssl_batch -config "../configs/$cnf" </dev/tty>$fd
@@ -25,19 +25,19 @@ mkdir $verb -m0775 "$certs_dir" >$fd 2>/dev/null || true
 cp $verb "$temp_key" "$cert.key"
 [[ $keep -eq 0 ]] || cp $verb "$temp_csr" "$cert.csr"
 
-# Concatenate certificate and pritave key in PEM for convenience
+# Concatenate certificate and unencrypted pritave key in PEM for convenience
 if [[ $genpem -eq 1 ]]; then
 	openssl x509 -in "$temp_cer" -inform PEM >"$cert.pem"
-	openssl pkey -in "$temp_key" -inform "$fmt" >>"$cert.pem"
+	openssl pkey -in "$temp_key" -inform "$fmt" "${pd_args[@]}" >>"$cert.pem"
 fi
 
 # Create PKCS#12 combining the certificate and private key
 if [[ $genp12 -eq 1 ]]; then
-	echo 'Creating PKCS#11 container...' >$fd
-	[[ -n "$pass" ]] && pw="-passin pass:$pass -passout pass:$pass" || pw=''
+	echo 'Creating PKCS#12 container...' >$fd
+	declare -a pw
+	[[ -z "$pass" ]] || pw+=('-passout' "pass:$pass")
 
-	# Need to convert the private key to PEM, because otherwise not supported
-	[[ $fmt = PEM ]] || openssl pkey -in "$cert.key" -inform "$fmt" -out "$temp_key"
-
-	openssl pkcs12 -export -in "$cert.cer" -inkey "$temp_key" -out "$cert.p12" -name "$1" $pw
+	# Decrypt the private key to PEM, because otherwise not supported
+	openssl pkey -in "$cert.key" -inform "$fmt" -out "$temp_key" "${pd_args[@]}"
+	openssl pkcs12 -export -in "$cert.cer" -inkey "$temp_key" -out "$cert.p12" -name "$1" "${pw[@]}"
 fi

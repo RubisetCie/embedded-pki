@@ -57,10 +57,10 @@ echo 'Setting up initial data...' >$fd
 readonly database='index.txt'
 readonly serial='serial'
 readonly crlnumber='crlnumber'
-. "$template_dir/scripts/.internal/body_init_data.sh" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data.sh" 1>&2; exit 3; }
+. "$template_dir/scripts/.internal/body_init_data" || { echo "Body not found: $template_dir/scripts/.internal/body_init_data" 1>&2; exit 3; }
 
 echo 'Linking individual scripts...' >$fd
-find "$template_dir/scripts" -name '*.sh' -print0 |
+find "$template_dir/scripts" -print0 |
 	while IFS= read -rd '' l; do
 		dest="${l/\/.template\//\/$1\/}"; rel=$(realpath -s --relative-to="${dest%/*}" "$l"); ln -s $verb "$rel" "$dest" >$fd
 	done
